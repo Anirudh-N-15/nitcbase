@@ -113,17 +113,46 @@ OpenRelTable::~OpenRelTable() {
         }
     }
 
-    for (int i = 0; i < MAX_OPEN; ++i) {
-        if (RelCacheTable::relCache[i]) {
-            free(RelCacheTable::relCache[i]) ;
-            RelCacheTable::relCache[i] = nullptr ; 
-        }
-        if(AttrCacheTable::attrCache[i]) {
-            freeLinkedList(&AttrCacheTable::attrCache[i]);
-            AttrCacheTable::attrCache[i] = nullptr ;
-        }
+    if(RelCacheTable::relCache[ATTRCAT_RELID]->dirty) {
+        RelCatEntry relCatEntry;
+        RelCacheTable::getRelCatEntry(ATTRCAT_RELID, &relCatEntry);
+
+        Attribute relCatRecord[RELCAT_NO_ATTRS];
+        RelCacheTable::relCatEntryToRecord(&relCatEntry, relCatRecord);
+
+        RecId recId = RelCacheTable::relCache[ATTRCAT_RELID]->recId;
+
+        RecBuffer relCatBlock(recId.block);
+        relCatBlock.setRecord(relCatRecord, recId.slot);
     }
-    
+    //free(RelCacheTable::relCache[ATTRCAT_RELID]);
+
+    if(RelCacheTable::relCache[RELCAT_RELID]->dirty) {
+        RelCatEntry relCatEntry;
+        RelCacheTable::getRelCatEntry(RELCAT_RELID, &relCatEntry);
+
+        Attribute relCatRecord[RELCAT_NO_ATTRS];
+        RelCacheTable::relCatEntryToRecord(&relCatEntry, relCatRecord);
+
+        RecId recId = RelCacheTable::relCache[RELCAT_RELID]->recId;
+
+        RecBuffer relCatBlock(recId.block);
+        relCatBlock.setRecord(relCatRecord, recId.slot);
+    }
+    //free(RelCacheTable::relCache[RELCAT_RELID]);
+
+    for (int i = 0; i < 2; i++) {
+        AttrCacheEntry* curr = AttrCacheTable::attrCache[i];
+        while (curr != nullptr) {
+            AttrCacheEntry* next = curr->next; 
+            free(curr);                       
+            curr = next;                      
+        }
+        AttrCacheTable::attrCache[i] = nullptr; 
+        
+        free(RelCacheTable::relCache[i]);
+        RelCacheTable::relCache[i] = nullptr;
+    }
 }
 
 int OpenRelTable::getRelId(char relName[ATTR_SIZE]) {

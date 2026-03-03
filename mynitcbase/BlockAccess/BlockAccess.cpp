@@ -289,3 +289,126 @@ int BlockAccess::insert(int relId, Attribute * record) {
 
     return SUCCESS ;
 }
+
+int BlockAccess::search(int relId, Attribute *record, char attrName[ATTR_SIZE], Attribute attrVal, int op) {
+    RecId recId ;
+
+    recId = BlockAccess::linearSearch(relId,attrName,attrVal,op);
+
+    if(recId.block == -1 && recId.slot == -1) {
+        return E_NOTFOUND ;
+    }
+
+    RecBuffer recBuffer(recId.block) ;
+    recBuffer.getRecord(record, recId.slot);
+
+    return SUCCESS ;
+}
+
+int BlockAccess::deleteRelation(char relName[ATTR_SIZE]) {
+    if (strcmp(relName, RELCAT_RELNAME) == 0 || strcmp(relName, ATTRCAT_RELNAME) == 0) {
+        return E_NOTPERMITTED;
+    }
+
+    RelCacheTable::resetSearchIndex(RELCAT_RELID);
+
+    Attribute relNameAttr;
+    strcpy(relNameAttr.sVal, relName);
+
+    RecId relCatRecId = BlockAccess::linearSearch(RELCAT_RELID, (char*)"RelName", relNameAttr, EQ);
+
+    if (relCatRecId.block == -1 && relCatRecId.slot == -1) {
+        return E_RELNOTEXIST;
+    }
+
+    RecBuffer relCatBlockBuffer(relCatRecId.block);
+    Attribute relCatEntryRecord[RELCAT_NO_ATTRS];
+    relCatBlockBuffer.getRecord(relCatEntryRecord, relCatRecId.slot);
+
+    int firstBlock = (int)relCatEntryRecord[RELCAT_FIRST_BLOCK_INDEX].nVal;
+    int numAttrs = (int)relCatEntryRecord[RELCAT_NO_ATTRIBUTES_INDEX].nVal;
+
+    int currBlockNum = firstBlock;
+    while (currBlockNum != -1) {
+        RecBuffer currBlock(currBlockNum);
+        HeadInfo head;
+        currBlock.getHeader(&head);
+        
+        int nextBlock = head.rblock;
+        currBlock.releaseBlock(); 
+        currBlockNum = nextBlock;
+    }
+
+    RelCacheTable::resetSearchIndex(ATTRCAT_RELID);
+    int numberOfAttributesDeleted = 0;
+
+    while(true) {
+        RecId attrCatRecId = BlockAccess::linearSearch(ATTRCAT_RELID, (char*)"RelName", relNameAttr, EQ);
+
+        if(attrCatRecId.block == -1 && attrCatRecId.slot == -1) {
+            break ;
+        }
+
+        numberOfAttributesDeleted++;
+        RecBuffer attrCatBlock(attrCatRecId.block);
+
+        HeadInfo head;
+        attrCatBlock.getHeader(&head);
+
+        unsigned char slotMap[head.numSlots];
+        attrCatBlock.getSlotMap(slotMap);
+        slotMap[attrCatRecId.slot] = SLOT_UNOCCUPIED;
+        attrCatBlock.setSlotMap(slotMap);
+
+        head.numEntries--;
+        attrCatBlock.setHeader(&head);
+
+        if(head.numEntries == 0) {
+            RecBuffer prevBlock(head.lblock);
+            HeadInfo prevHead;
+            prevBlock.getHeader(&prevHead);
+            prevHead.rblock = head.rblock;
+            prevBlock.setHeader(&prevHead);
+
+            if (head.rblock != -1) {
+                // Update Right Block
+                RecBuffer nextBlock(head.rblock);
+                HeadInfo nextHead;
+                nextBlock.getHeader(&nextHead);
+                nextHead.lblock = head.lblock;
+                nextBlock.setHeader(&nextHead);
+            } else {
+                RelCatEntry attrCatEntry;
+                RelCacheTable::getRelCatEntry(ATTRCAT_RELID, &attrCatEntry);
+                attrCatEntry.lastBlk = head.lblock;
+                RelCacheTable::setRelCatEntry(ATTRCAT_RELID, &attrCatEntry);
+            }
+
+            attrCatBlock.releaseBlock();
+        }
+    }
+
+    RecBuffer relCatFinalBuffer(relCatRecId.block);
+    HeadInfo relCatHeader;
+    relCatFinalBuffer.getHeader(&relCatHeader);
+
+    relCatHeader.numEntries--;
+    relCatFinalBuffer.setHeader(&relCatHeader);
+
+    unsigned char relCatSlotMap[relCatHeader.numSlots];
+    relCatFinalBuffer.getSlotMap(relCatSlotMap);
+    relCatSlotMap[relCatRecId.slot] = SLOT_UNOCCUPIED;
+    relCatFinalBuffer.setSlotMap(relCatSlotMap);
+
+    RelCatEntry relCatEntry;
+    RelCacheTable::getRelCatEntry(RELCAT_RELID, &relCatEntry);
+    relCatEntry.numRecs--;
+    RelCacheTable::setRelCatEntry(RELCAT_RELID, &relCatEntry);
+
+    RelCatEntry attrCatEntry;
+    RelCacheTable::getRelCatEntry(ATTRCAT_RELID, &attrCatEntry);
+    attrCatEntry.numRecs -= numberOfAttributesDeleted;
+    RelCacheTable::setRelCatEntry(ATTRCAT_RELID, &attrCatEntry);
+
+    return SUCCESS;
+}
