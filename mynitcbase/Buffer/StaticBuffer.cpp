@@ -66,8 +66,10 @@ int StaticBuffer::getFreeBuffer(int blockNum) {
         }
     }
 
-    if(allocatedBuffer == -1 && metainfo[index].dirty) {
-        Disk::writeBlock(blocks[index], metainfo[index].blockNum);
+    if(allocatedBuffer == -1 ) {
+        if(metainfo[index].dirty) {
+            Disk::writeBlock(blocks[index], metainfo[index].blockNum);
+        }
         allocatedBuffer = index;
     }
 

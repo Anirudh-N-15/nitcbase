@@ -44,7 +44,7 @@ int BlockBuffer::loadBlockAndGetBufferPtr(unsigned char **buffPtr) {
     } else  {
         bufferNum = StaticBuffer::getFreeBuffer(this->blockNum);
 
-        if (bufferNum == E_OUTOFBOUND) {
+        if (bufferNum < 0 ) {
             return E_OUTOFBOUND;
         }
         Disk::readBlock(StaticBuffer::blocks[bufferNum], this->blockNum);

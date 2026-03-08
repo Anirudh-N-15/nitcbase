@@ -204,16 +204,19 @@ int BlockAccess::insert(int relId, Attribute * record) {
         recBuffer.getHeader(&head);
         recBuffer.getSlotMap(slotMap);
 
+        int freeSlot = -1;
         for(int i=0; i < head.numSlots; i++) {
             if(slotMap[i] == SLOT_UNOCCUPIED) {
                 rec_id.block = currBlockNum ;
                 rec_id.slot = i ;
+                freeSlot = i;
                 break ;
             }
         }
 
-        if(rec_id.block != -1 && rec_id.slot != -1) {
-            break ;
+        if(freeSlot != -1) {
+            rec_id = {currBlockNum,freeSlot};
+            break;
         }
 
         prevBlockNum = currBlockNum ;
@@ -411,4 +414,55 @@ int BlockAccess::deleteRelation(char relName[ATTR_SIZE]) {
     RelCacheTable::setRelCatEntry(ATTRCAT_RELID, &attrCatEntry);
 
     return SUCCESS;
+}
+
+int BlockAccess::project(int relId, Attribute * record) {
+    RecId prevRecId ;
+    RelCacheTable::getSearchIndex(relId,&prevRecId);
+
+    int block,slot ;
+    block = prevRecId.block ;
+    slot = prevRecId.slot ;
+
+    if (prevRecId.block == -1 && prevRecId.slot == -1){
+        RelCatEntry relCatBuf;
+        RelCacheTable::getRelCatEntry(relId,&relCatBuf);
+
+        block = relCatBuf.firstBlk ;
+        slot = 0;
+    } else {
+        block = prevRecId.block ;
+        slot = prevRecId.slot + 1;
+    }
+
+    while(block != -1) {
+        RecBuffer blockBuffer(block);
+        HeadInfo head ;
+        blockBuffer.getHeader(&head);
+        unsigned char slotMap[head.numSlots] ;
+        blockBuffer.getSlotMap(slotMap);
+
+        if(slot >= head.numSlots) {
+            block = head.rblock ;
+            slot = 0;
+
+        } else if(slotMap[slot] == SLOT_UNOCCUPIED){
+            slot++ ;
+            continue ;
+        } else {
+            break ;
+        }
+    }
+
+    if(block == -1) {
+        return E_NOTFOUND ;
+    }
+
+    RecId nextRecId = {block,slot};
+    RelCacheTable::setSearchIndex(relId,&nextRecId);
+
+    RecBuffer finalBlockBuffer(block);
+    finalBlockBuffer.getRecord(record,slot);
+
+    return SUCCESS ;
 }

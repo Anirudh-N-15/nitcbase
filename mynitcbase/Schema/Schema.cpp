@@ -120,7 +120,7 @@ int Schema::deleteRel(char * relName) {
     int relId = OpenRelTable::getRelId(relName);
 
     if(relId != E_RELNOTOPEN) {
-        return relId ;
+        return E_RELOPEN ;
     }
 
     int retVal = BlockAccess::deleteRelation(relName);
