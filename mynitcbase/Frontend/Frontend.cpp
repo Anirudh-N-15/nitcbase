@@ -112,6 +112,7 @@ int Frontend::custom_function(int argc, char argv[][ATTR_SIZE]) {
   // argv stores every token delimited by space and comma
 
   // implement whatever you desire
+  return Schema::deleteRel((char *)TEMP) ;
 
   return SUCCESS;
 }
