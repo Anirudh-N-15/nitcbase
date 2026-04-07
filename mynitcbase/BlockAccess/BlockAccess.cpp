@@ -189,7 +189,11 @@ int BlockAccess::insert(int relId, Attribute * record) {
     RelCatEntry relCatEntry ;
     RelCacheTable::getRelCatEntry(relId,&relCatEntry);
 
-    int currBlockNum = relCatEntry.firstBlk ;
+    int currBlockNum = relCatEntry.lastBlk ;
+
+    if(currBlockNum == -1) {
+        currBlockNum = relCatEntry.firstBlk ;
+    }
 
     RecId rec_id = {-1,-1} ;
     int numOfSlots = relCatEntry.numSlotsPerBlk ;
@@ -296,7 +300,20 @@ int BlockAccess::insert(int relId, Attribute * record) {
 int BlockAccess::search(int relId, Attribute *record, char attrName[ATTR_SIZE], Attribute attrVal, int op) {
     RecId recId ;
 
-    recId = BlockAccess::linearSearch(relId,attrName,attrVal,op);
+    AttrCatEntry attrCatEntry ;
+    int ret = AttrCacheTable::getAttrCatEntry(relId,attrName,&attrCatEntry);
+
+    if(ret != SUCCESS) {
+        return ret ;
+    }
+
+    int rootBlock = attrCatEntry.rootBlock ;
+
+    if(rootBlock == -1) {
+        recId = BlockAccess::linearSearch(relId,attrName,attrVal,op);
+    } else {
+        recId = BPlusTree::bPlusSearch(relId,attrName,attrVal,op);
+    }
 
     if(recId.block == -1 && recId.slot == -1) {
         return E_NOTFOUND ;
