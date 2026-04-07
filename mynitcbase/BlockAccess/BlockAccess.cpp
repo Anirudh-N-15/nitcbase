@@ -2,6 +2,8 @@
 #include <cstring>
 #include <stdio.h>
 
+int globalCompare ;
+
 RecId BlockAccess::linearSearch(int relId, char attrName[ATTR_SIZE], union Attribute attrVal, int op) {
     RecId prevRecId ;
     int ret = RelCacheTable::getSearchIndex(relId,&prevRecId);
@@ -57,6 +59,7 @@ RecId BlockAccess::linearSearch(int relId, char attrName[ATTR_SIZE], union Attri
         int offset = attrCatEntry.offset ;
         Attribute recordVal = recordAttr[offset];
 
+        globalCompare++ ;
         int cmpVal = 0;
 
         if(attrCatEntry.attrType == NUMBER) {
@@ -309,6 +312,8 @@ int BlockAccess::search(int relId, Attribute *record, char attrName[ATTR_SIZE], 
 
     int rootBlock = attrCatEntry.rootBlock ;
 
+    globalCompare = 0;
+
     if(rootBlock == -1) {
         recId = BlockAccess::linearSearch(relId,attrName,attrVal,op);
     } else {
@@ -316,11 +321,13 @@ int BlockAccess::search(int relId, Attribute *record, char attrName[ATTR_SIZE], 
     }
 
     if(recId.block == -1 && recId.slot == -1) {
+        printf("%d\n",globalCompare);
         return E_NOTFOUND ;
     }
 
     RecBuffer recBuffer(recId.block) ;
     recBuffer.getRecord(record, recId.slot);
+
 
     return SUCCESS ;
 }

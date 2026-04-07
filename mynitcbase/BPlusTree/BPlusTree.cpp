@@ -56,6 +56,7 @@ RecId BPlusTree::bPlusSearch(int relId, char attrName[ATTR_SIZE], Attribute attr
             for(int i = 0; i < intHead.numEntries ; i++) {
                 internalBlk.getEntry(&intEntry,i);
 
+                globalCompare++ ;
                 int cmpVal = compareAttrs(intEntry.attrVal, attrVal, attrCatEntry.attrType);
 
                 if ((op == EQ || op == GE) && cmpVal >= 0) {
@@ -88,6 +89,7 @@ RecId BPlusTree::bPlusSearch(int relId, char attrName[ATTR_SIZE], Attribute attr
 
             leafBlk.getEntry(&leafEntry,index);
 
+            globalCompare++ ;
             int cmpVal = compareAttrs(leafEntry.attrVal,attrVal,attrCatEntry.attrType);
 
             if ( (op == EQ && cmpVal == 0) || (op == LE && cmpVal <= 0) ||

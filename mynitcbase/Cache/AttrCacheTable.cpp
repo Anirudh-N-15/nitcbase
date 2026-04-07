@@ -110,7 +110,7 @@ int AttrCacheTable::setSearchIndex(int relId, char attrName[ATTR_SIZE],IndexId *
 
     for(AttrCacheEntry * entry = attrCache[relId]; entry != nullptr ; entry = entry->next) {
         if(strcmp(attrName,entry->attrCatEntry.attrName) == 0) {
-            *searchIndex = entry->searchIndex ;
+            entry->searchIndex = *searchIndex;
             return SUCCESS ;
         }
     }

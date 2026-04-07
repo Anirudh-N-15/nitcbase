@@ -8,6 +8,8 @@
 #include "../define/constants.h"
 #include "../define/id.h"
 
+extern int globalCompare ;
+
 class BlockAccess {
  public:
   static int search(int relId, Attribute *record, char *attrName, Attribute attrVal, int op);
