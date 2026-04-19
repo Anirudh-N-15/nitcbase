@@ -43,8 +43,7 @@ int Schema::renameRel(char oldRelName[ATTR_SIZE], char newRelName[ATTR_SIZE]) {
 }
 
 int Schema::renameAttr(char *relName, char *oldAttrName, char *newAttrName) {
-    if(strcmp(relName,RELCAT_RELNAME) == 0 || strcmp(relName,RELCAT_RELNAME) == 0 ||
-       strcmp(relName,ATTRCAT_RELNAME) == 0 || strcmp(relName,ATTRCAT_RELNAME) == 0) {
+    if(strcmp(relName,RELCAT_RELNAME) == 0 || strcmp(relName,ATTRCAT_RELNAME) == 0 ) {
         return E_NOTPERMITTED ;
     }
 
@@ -126,4 +125,51 @@ int Schema::deleteRel(char * relName) {
     int retVal = BlockAccess::deleteRelation(relName);
 
     return retVal ;
+}
+
+int Schema::createIndex(char relName[ATTR_SIZE],char attrName[ATTR_SIZE]) {
+    if(strcmp(relName,"RELATIONCAT") == 0 || strcmp(relName,"ATTRIBUTECAT") == 0) {
+        return E_NOTPERMITTED ;
+    }
+
+    int relId = OpenRelTable::getRelId(relName);
+
+    if(relId < 0 ) {
+        return E_RELNOTOPEN ;
+    }
+
+    return BPlusTree::bPlusCreate(relId, attrName);
+}
+
+
+int Schema::dropIndex(char *relName, char *attrName) {
+    if(strcmp(relName,"RELATIONCAT") == 0 || strcmp(relName,"ATTRIBUTECAT") == 0) {
+        return E_NOTPERMITTED ;
+    }
+
+    int relId = OpenRelTable::getRelId(relName);
+
+    if(relId < 0 ) {
+        return E_RELNOTOPEN ;
+    }
+
+    AttrCatEntry attrCatEntry ;
+    int ret = AttrCacheTable::getAttrCatEntry(relId,attrName,&attrCatEntry);
+
+    if(ret != SUCCESS) {
+        return E_ATTRNOTEXIST ;
+    }
+
+    int rootBlock = attrCatEntry.rootBlock ;
+    
+    if(rootBlock == -1) {
+        return E_NOINDEX ;
+    }
+
+    BPlusTree::bPlusDestroy(rootBlock);
+
+    attrCatEntry.rootBlock = -1 ;
+    AttrCacheTable::setAttrCatEntry(relId,relName,&attrCatEntry);
+
+    return SUCCESS ;
 }

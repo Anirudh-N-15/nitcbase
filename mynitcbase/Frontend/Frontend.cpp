@@ -35,12 +35,12 @@ int Frontend::alter_table_rename_column(char relname[ATTR_SIZE], char attrname_f
 }
 
 int Frontend::create_index(char relname[ATTR_SIZE], char attrname[ATTR_SIZE]) {
-  // Schema::createIndex
-  return SUCCESS;
+  int ret = Schema::createIndex(relname,attrname);
+  return ret ;
 }
 
 int Frontend::drop_index(char relname[ATTR_SIZE], char attrname[ATTR_SIZE]) {
-  // Schema::dropIndex
+  int ret =  Schema::dropIndex(relname,attrname);
   return SUCCESS;
 }
 

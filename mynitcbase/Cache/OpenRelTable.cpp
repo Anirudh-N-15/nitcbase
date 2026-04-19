@@ -244,45 +244,53 @@ int OpenRelTable::openRel(char relName[ATTR_SIZE]) {
 }
 
 int OpenRelTable::closeRel(int relId) {
-    //printf("DEBUG: closeRel called with ID: %d (MAX_OPEN is %d)\n", relId, MAX_OPEN);
+    if (relId == RELCAT_RELID || relId == ATTRCAT_RELID) 
+        return E_NOTPERMITTED;
 
-    if(relId == RELCAT_RELID || relId == ATTRCAT_RELID) {
-        return E_NOTPERMITTED ;
-    }
+    if (relId < 0 || relId >= MAX_OPEN)
+        return E_OUTOFBOUND;
 
-    if( relId < 0 || relId >= MAX_OPEN) {
-        return E_OUTOFBOUND ;
-    }
-
-    if(tableMetaInfo[relId].free == true) {
+    if (tableMetaInfo[relId].free)
         return E_RELNOTOPEN;
+    
+    // writes back to buffer if the relcache entry is dirty
+    if (RelCacheTable::relCache[relId]->dirty) {
+        // convert to record
+        Attribute record[RELCAT_NO_ATTRS];
+        RelCacheTable::relCatEntryToRecord(&(RelCacheTable::relCache[relId]->relCatEntry), record);
+
+        // write back
+        RecBuffer relCatBlock(RelCacheTable::relCache[relId]->recId.block);
+        relCatBlock.setRecord(record, RelCacheTable::relCache[relId]->recId.slot);
     }
+    
+    // frees the relcache entry
+    free(RelCacheTable::relCache[relId]);
+    RelCacheTable::relCache[relId] = nullptr;
+    
+    // loops through the attrcache linked list to write back if dirty, then frees the node
+    AttrCacheEntry* curAttrCacheEntry = AttrCacheTable::attrCache[relId];
+    while (curAttrCacheEntry != nullptr) {
+        if (curAttrCacheEntry->dirty) {
+        // convert to record
+        Attribute record[ATTRCAT_NO_ATTRS];
+        AttrCacheTable::attrCatEntryToRecord(&(curAttrCacheEntry->attrCatEntry), record);
+        
+        // write back
+        RecBuffer curBuffer(curAttrCacheEntry->recId.block);
+        curBuffer.setRecord(record, curAttrCacheEntry->recId.slot);
+        }
 
-
-    if(RelCacheTable::relCache[relId]->dirty) {
-        Attribute record[RELCAT_NO_ATTRS] ;
-        RelCacheTable::relCatEntryToRecord(&(RelCacheTable::relCache[relId]->relCatEntry),record);
-
-        Attribute attrVal ;
-        strcpy(attrVal.sVal,record[RELCAT_REL_NAME_INDEX].sVal);
-        RelCacheTable::resetSearchIndex(RELCAT_RELID);
-        RecId recId = BlockAccess::linearSearch(RELCAT_RELID,(char*)RELCAT_ATTR_RELNAME, attrVal, EQ);
-        RecBuffer relCatBlock(recId.block);
-
-        relCatBlock.setRecord(record,recId.slot);
+        // Keep track of the next entry before freeing the current one
+        AttrCacheEntry* nextAttrCacheEntry = curAttrCacheEntry->next;
+        free(curAttrCacheEntry);
+        curAttrCacheEntry = nextAttrCacheEntry;
     }
+    
+    AttrCacheTable::attrCache[relId] = nullptr;
 
-    if(RelCacheTable::relCache[relId]) {
-        free(RelCacheTable::relCache[relId]);
-        RelCacheTable::relCache[relId] = nullptr ;
-    }
-
-    if (AttrCacheTable::attrCache[relId]) {
-        freeLinkedList(&AttrCacheTable::attrCache[relId]);
-        AttrCacheTable::attrCache[relId] = nullptr; 
-    }
-
+    // updates meta info
     tableMetaInfo[relId].free = true;
-    strcpy(tableMetaInfo[relId].relName, "");
+    
     return SUCCESS;
 }

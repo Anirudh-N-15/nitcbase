@@ -297,7 +297,20 @@ int BlockAccess::insert(int relId, Attribute * record) {
     relCatEntry.numRecs++ ;
     RelCacheTable::setRelCatEntry(relId, &relCatEntry);
 
-    return SUCCESS ;
+    int flag = SUCCESS ;
+    for(int attrOffset = 0; attrOffset < numOfAttributes ; attrOffset++) {
+        AttrCatEntry attrCatEntry ;
+        AttrCacheTable::getAttrCatEntry(relId,attrOffset,&attrCatEntry);
+
+        if(attrCatEntry.rootBlock != -1) {
+            int ret = BPlusTree::bPlusInsert(relId,attrCatEntry.attrName,record[attrOffset], rec_id);
+
+            if(ret == E_DISKFULL) {
+                flag = E_INDEX_BLOCKS_RELEASED ;
+            }
+        }
+    }
+    return flag ;
 }
 
 int BlockAccess::search(int relId, Attribute *record, char attrName[ATTR_SIZE], Attribute attrVal, int op) {
@@ -387,31 +400,47 @@ int BlockAccess::deleteRelation(char relName[ATTR_SIZE]) {
         slotMap[attrCatRecId.slot] = SLOT_UNOCCUPIED;
         attrCatBlock.setSlotMap(slotMap);
 
+        Attribute attrRecord[ATTRCAT_NO_ATTRS];
+        attrCatBlock.getRecord(attrRecord, attrCatRecId.slot);
+        int rootBlock = attrRecord[ATTRCAT_ROOT_BLOCK_INDEX].nVal;
+
+        slotMap[attrCatRecId.slot] = SLOT_UNOCCUPIED;
+        attrCatBlock.setSlotMap(slotMap);
         head.numEntries--;
         attrCatBlock.setHeader(&head);
 
         if(head.numEntries == 0) {
-            RecBuffer prevBlock(head.lblock);
-            HeadInfo prevHead;
-            prevBlock.getHeader(&prevHead);
-            prevHead.rblock = head.rblock;
-            prevBlock.setHeader(&prevHead);
+            if(head.lblock == -1) {
+                // This is the first ATTRCAT block — update firstBlk
+                RelCatEntry attrCatRelEntry;
+                RelCacheTable::getRelCatEntry(ATTRCAT_RELID, &attrCatRelEntry);
+                attrCatRelEntry.firstBlk = head.rblock;
+                RelCacheTable::setRelCatEntry(ATTRCAT_RELID, &attrCatRelEntry);
+            } else {
+                RecBuffer prevBlock(head.lblock);
+                HeadInfo prevHead;
+                prevBlock.getHeader(&prevHead);
+                prevHead.rblock = head.rblock;
+                prevBlock.setHeader(&prevHead);
+            }
 
-            if (head.rblock != -1) {
-                // Update Right Block
+            if(head.rblock != -1) {
                 RecBuffer nextBlock(head.rblock);
                 HeadInfo nextHead;
                 nextBlock.getHeader(&nextHead);
                 nextHead.lblock = head.lblock;
                 nextBlock.setHeader(&nextHead);
             } else {
-                RelCatEntry attrCatEntry;
-                RelCacheTable::getRelCatEntry(ATTRCAT_RELID, &attrCatEntry);
-                attrCatEntry.lastBlk = head.lblock;
-                RelCacheTable::setRelCatEntry(ATTRCAT_RELID, &attrCatEntry);
+                RelCatEntry attrCatRelEntry;
+                RelCacheTable::getRelCatEntry(ATTRCAT_RELID, &attrCatRelEntry);
+                attrCatRelEntry.lastBlk = head.lblock;
+                RelCacheTable::setRelCatEntry(ATTRCAT_RELID, &attrCatRelEntry);
             }
-
             attrCatBlock.releaseBlock();
+        }
+
+        if(rootBlock != -1) {
+            BPlusTree::bPlusDestroy(rootBlock);
         }
     }
 

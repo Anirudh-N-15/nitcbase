@@ -347,7 +347,7 @@ int IndInternal::getEntry(void *ptr, int indexNum) {
 }
 
 int IndLeaf::getEntry(void *ptr, int indexNum) {
-    if(indexNum < 0 || indexNum >= MAX_KEYS_INTERNAL) {
+    if(indexNum < 0 || indexNum >= MAX_KEYS_LEAF) {
         return E_OUTOFBOUND ;
     }
 
@@ -368,9 +368,54 @@ int IndLeaf::getEntry(void *ptr, int indexNum) {
 
 
 int IndInternal::setEntry(void *ptr, int indexNum) {
-  return 0;
+    if(indexNum < 0 || indexNum >= MAX_KEYS_INTERNAL) {
+        return E_OUTOFBOUND ;
+    }
+
+    unsigned char *bufferPtr;
+    int ret = loadBlockAndGetBufferPtr(&bufferPtr) ;
+
+    if(ret != SUCCESS) {
+        return ret ;
+    }
+
+    struct InternalEntry *internalEntry = (struct InternalEntry *)ptr;
+
+    unsigned char *entryPtr = bufferPtr + HEADER_SIZE + (indexNum * 20);
+
+    memcpy(entryPtr,      &(internalEntry->lChild),  4);
+    memcpy(entryPtr + 4,  &(internalEntry->attrVal), ATTR_SIZE);
+    memcpy(entryPtr + 20, &(internalEntry->rChild),  4);
+
+    ret = StaticBuffer::setDirtyBit(indexNum);
+    if (ret != SUCCESS) {
+        return ret;
+    }
+
+    return SUCCESS;
+
 }
 
 int IndLeaf::setEntry(void *ptr, int indexNum) {
-  return 0;
+    if(indexNum < 0 || indexNum >= MAX_KEYS_LEAF) {
+        return E_OUTOFBOUND ;
+    }
+
+    unsigned char * bufferPtr ;
+    int ret = loadBlockAndGetBufferPtr(&bufferPtr);
+
+    if(ret != SUCCESS) {
+        return ret ;
+    }
+
+    unsigned char *entryPtr = bufferPtr + HEADER_SIZE + (indexNum * LEAF_ENTRY_SIZE);
+    memcpy(entryPtr, (struct Index *)ptr, LEAF_ENTRY_SIZE);
+
+    int status =  StaticBuffer::setDirtyBit(this->blockNum);
+
+    if(status != SUCCESS) {
+        return status ;
+    }
+
+    return SUCCESS;
 }
