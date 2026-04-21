@@ -234,3 +234,125 @@ int Algebra::project(char srcRel[ATTR_SIZE], char targetRel[ATTR_SIZE], int tar_
     Schema::closeRel(targetRel) ;
     return SUCCESS ;
 }
+
+int Algebra::join(char srcRelation1[ATTR_SIZE], char srcRelation2[ATTR_SIZE], char targetRelation[ATTR_SIZE], char attribute1[ATTR_SIZE], char attribute2[ATTR_SIZE]) {
+    // get the srcRelation1's rel-id using OpenRelTable::getRelId() method
+    int relId1 = OpenRelTable::getRelId(srcRelation1);
+    int relId2 = OpenRelTable::getRelId(srcRelation2);
+
+    if(relId1 == E_RELNOTOPEN || relId2 == E_RELNOTOPEN) {
+        return E_RELNOTOPEN ;
+    }
+
+    AttrCatEntry attrCatEntry1, attrCatEntry2;
+    int ret1 = AttrCacheTable::getAttrCatEntry(relId1,srcRelation1,&attrCatEntry1);
+    int ret2 = AttrCacheTable::getAttrCatEntry(relId2,srcRelation2,&attrCatEntry2);
+
+    if(ret1 == E_ATTRNOTEXIST || ret2 == E_ATTRNOTEXIST) {
+        return E_ATTRNOTEXIST ;
+    }
+
+    if(attrCatEntry1.attrType != attrCatEntry2.attrType) {
+        return E_ATTRTYPEMISMATCH ;
+    }
+
+    RelCatEntry relCatEntry1, relCatEntry2;
+    RelCacheTable::getRelCatEntry(relId1, &relCatEntry1);
+    RelCacheTable::getRelCatEntry(relId2, &relCatEntry2);
+    int nAttrs1 = relCatEntry1.numAttrs, nAttrs2 = relCatEntry2.numAttrs;
+
+    for(int i=0; i<relCatEntry1.numAttrs; i++) {
+        if(i == attrCatEntry1.offset) {
+            continue;
+        }
+
+        AttrCatEntry temp1, temp2;
+        AttrCacheTable::getAttrCatEntry(relId1, i, &temp1);
+        int dupFoundRes = AttrCacheTable::getAttrCatEntry(relId2, temp1.attrName, &temp2);
+
+        if(dupFoundRes == SUCCESS) return E_DUPLICATEATTR;
+    }
+
+    //create index for join attribute in relation 2
+    int indexRes = BPlusTree::bPlusCreate(relId2, attribute2);
+    if(indexRes != SUCCESS) return indexRes;
+
+    // prepare the entries needed to create new table
+    int nAttrsTarget = nAttrs1 + nAttrs2 - 1;
+    char targetRelAttrNames[nAttrsTarget][ATTR_SIZE];
+    int targetRelAttrTypes[nAttrsTarget];
+
+
+    int fillIndex = -1;
+    // copy table 1 entries to new table entries
+    for(int i = 0; i < nAttrs1; i++) {
+        AttrCatEntry temp;
+        AttrCacheTable::getAttrCatEntry(relId1, i, &temp);
+
+        fillIndex += 1;
+        strcpy(targetRelAttrNames[fillIndex], temp.attrName);
+        targetRelAttrTypes[fillIndex] = temp.attrType;
+    }
+
+    // copy table 2 entries to new table entries
+    for(int i=0; i<nAttrs2; i++) {
+        // skip the join attribute in the second table
+        if(i == attrCatEntry1.offset) continue;
+
+        AttrCatEntry temp;
+        AttrCacheTable::getAttrCatEntry(relId2, i, &temp);
+
+        fillIndex += 1;
+        strcpy(targetRelAttrNames[fillIndex], temp.attrName);
+        targetRelAttrTypes[fillIndex] = temp.attrType;
+    }
+
+    int createRes = Schema::createRel(targetRelation, nAttrsTarget, targetRelAttrNames, targetRelAttrTypes);
+    if(createRes != SUCCESS) return createRes;
+
+    int targetRelId = OpenRelTable::openRel(targetRelation);
+    if(targetRelId < 0) {
+        Schema::deleteRel(targetRelation);
+        return targetRelId;
+    }
+
+    Attribute record1[nAttrs1];
+    Attribute record2[nAttrs2];
+    Attribute targetRecord[nAttrsTarget];
+
+    // iterate through all records of rel1 to find matching records in rel2
+    RelCacheTable::resetSearchIndex(relId1);
+    while(BlockAccess::project(relId1, record1) == SUCCESS) {
+
+        RelCacheTable::resetSearchIndex(relId2);
+        AttrCacheTable::resetSearchIndex(relId2, attribute2);
+
+        // iterate through all matching records in rel2
+        while(BlockAccess::search(relId2, record2, attribute2, record1[attrCatEntry1.offset], EQ) == SUCCESS) {
+
+            // create the record to insert
+            int recordFillIndex = -1;
+            for(int i=0; i<nAttrs1; i++) {
+                recordFillIndex += 1;
+                targetRecord[recordFillIndex] = record1[i];
+            }
+            for(int i=0; i<nAttrs2; i++) {
+                if(i == attrCatEntry2.offset)
+                continue;
+                else {
+                recordFillIndex += 1;
+                targetRecord[recordFillIndex] = record2[i];
+                }
+            }
+
+            // insert
+            int insertRes = BlockAccess::insert(targetRelId, targetRecord);
+            if(insertRes != SUCCESS) {
+                OpenRelTable::closeRel(targetRelId);
+                Schema::deleteRel(targetRelation);
+            }
+        }
+    }
+    OpenRelTable::closeRel(targetRelId);
+    return SUCCESS;
+}
