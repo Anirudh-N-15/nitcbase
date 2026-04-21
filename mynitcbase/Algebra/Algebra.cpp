@@ -245,8 +245,8 @@ int Algebra::join(char srcRelation1[ATTR_SIZE], char srcRelation2[ATTR_SIZE], ch
     }
 
     AttrCatEntry attrCatEntry1, attrCatEntry2;
-    int ret1 = AttrCacheTable::getAttrCatEntry(relId1,srcRelation1,&attrCatEntry1);
-    int ret2 = AttrCacheTable::getAttrCatEntry(relId2,srcRelation2,&attrCatEntry2);
+    int ret1 = AttrCacheTable::getAttrCatEntry(relId1,attribute1,&attrCatEntry1);
+    int ret2 = AttrCacheTable::getAttrCatEntry(relId2,attribute2,&attrCatEntry2);
 
     if(ret1 == E_ATTRNOTEXIST || ret2 == E_ATTRNOTEXIST) {
         return E_ATTRNOTEXIST ;
@@ -297,7 +297,7 @@ int Algebra::join(char srcRelation1[ATTR_SIZE], char srcRelation2[ATTR_SIZE], ch
     // copy table 2 entries to new table entries
     for(int i=0; i<nAttrs2; i++) {
         // skip the join attribute in the second table
-        if(i == attrCatEntry1.offset) continue;
+        if(i == attrCatEntry2.offset) continue;
 
         AttrCatEntry temp;
         AttrCacheTable::getAttrCatEntry(relId2, i, &temp);
@@ -350,6 +350,7 @@ int Algebra::join(char srcRelation1[ATTR_SIZE], char srcRelation2[ATTR_SIZE], ch
             if(insertRes != SUCCESS) {
                 OpenRelTable::closeRel(targetRelId);
                 Schema::deleteRel(targetRelation);
+                return E_DISKFULL;
             }
         }
     }
